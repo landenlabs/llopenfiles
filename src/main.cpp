@@ -34,7 +34,7 @@
 
 
  
-#define VERSION "v6.12.05"
+#define VERSION "v6.12.06"
  
 
 #include "ll_stdhdr.hpp"
