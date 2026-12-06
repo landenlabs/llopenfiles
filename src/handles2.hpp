@@ -38,38 +38,39 @@
 
 #include <windows.h>
 #include <winternl.h>
- 
 
 #pragma comment(lib, "ntdll.lib")
+#pragma comment(lib, "Rstrtmgr.lib")
 
 #ifndef STATUS_INFO_LENGTH_MISMATCH
 #define STATUS_INFO_LENGTH_MISMATCH ((NTSTATUS)0xC0000004L)
 #endif
+#ifndef STATUS_BUFFER_OVERFLOW
+#define STATUS_BUFFER_OVERFLOW      ((NTSTATUS)0x80000005L)
+#endif
 
 namespace Handles2 {
-    typedef NTSTATUS(NTAPI* NtQuerySystemInformationFunc)(
-        SYSTEM_INFORMATION_CLASS SystemInformationClass,
-        PVOID SystemInformation,
-        ULONG SystemInformationLength,
-        PULONG ReturnLength);
+    // SYSTEM_HANDLE_TABLE_ENTRY_INFO_EX, returned by SystemExtendedHandleInformation (64).
+    // Unlike the legacy SystemHandleInformation (16), PID and handle value are full width.
+    typedef struct {
+        PVOID     Object;
+        ULONG_PTR UniqueProcessId;
+        ULONG_PTR HandleValue;
+        ULONG     GrantedAccess;
+        USHORT    CreatorBackTraceIndex;
+        USHORT    ObjectTypeIndex;
+        ULONG     HandleAttributes;
+        ULONG     Reserved;
+    } SYSTEM_HANDLE_EX, *PSYSTEM_HANDLE_EX;
 
-    typedef struct
-    {
-        ULONG ProcessId;
-        BYTE ObjectTypeNumber;
-        BYTE Flags;
-        USHORT Handle;
-        PVOID Object;
-        ACCESS_MASK GrantedAccess;
-        BOOL ReferencingOurProcess; //my own addition to the structure, we fill this member in ::DetectOpenHandlesToProcess
-    } SYSTEM_HANDLE2, * PSYSTEM_HANDLE2;
+    typedef struct {
+        ULONG_PTR NumberOfHandles;
+        ULONG_PTR Reserved;
+        SYSTEM_HANDLE_EX Handles[1];
+    } SYSTEM_HANDLE_INFORMATION_EX, *PSYSTEM_HANDLE_INFORMATION_EX;
 
-    typedef struct
-    {
-        ULONG HandleCount;
-        SYSTEM_HANDLE2 Handles[1];
-    } SYSTEM_HANDLE_INFORMATION2, * PSYSTEM_HANDLE_INFORMATION2;
+    std::vector<SYSTEM_HANDLE_EX> GetHandles();
 
-    std::vector<SYSTEM_HANDLE2> GetHandles();
-    bool FindHandles(const PidList& pids, const NameList& names, bool closeHandle, bool terminateProc);
+    // Returns number of matches reported.
+    int FindHandles(const PidList& pids, const NameList& names, bool closeHandle, bool terminateProc);
 }
