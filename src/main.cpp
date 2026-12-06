@@ -34,7 +34,7 @@
 
 
  
-#define VERSION "v6.05.05"
+#define VERSION "v6.12.05"
  
 
 #include "ll_stdhdr.hpp"
@@ -43,6 +43,12 @@
 
 #include <iostream>
 #include <string>
+
+#ifdef HAVE_WIN
+#include <windows.h>
+#include <shellapi.h>
+#pragma comment(lib, "shell32.lib")
+#endif
 
 size_t optionErrCnt = 0;
 bool closeHandle = false;
@@ -79,6 +85,10 @@ void showHelp(const char* argv0) {
         "  -verbose     ; Show extra information \n"
         "\n"
         "  partOfFileName ... \n"
+        "\n"
+        "  Matching is case-insensitive. Names that are existing files or directories are\n"
+        "  also checked with Windows Restart Manager, which finds locks without an open\n"
+        "  handle (loaded DLL/EXE, memory-mapped files). Run from admin shell to see all.\n"
         "\n"
         "Examples:\n"
         "  llopenfiles                               ; Show all open files \n"
@@ -129,6 +139,28 @@ std::string join(TT group, const char* separator) {
 }
 
 int main(int argc, const char* argv[]) {
+
+#ifdef HAVE_WIN
+    // Use the wide command line so file patterns outside the ANSI code page survive; pass as UTF-8.
+    std::vector<std::string> utf8Args;
+    std::vector<const char*> utf8Argv;
+    int wargc = 0;
+    LPWSTR* wargv = CommandLineToArgvW(GetCommandLineW(), &wargc);
+    if (wargv != NULL) {
+        for (int idx = 0; idx < wargc; idx++) {
+            int len = WideCharToMultiByte(CP_UTF8, 0, wargv[idx], -1, NULL, 0, NULL, NULL);
+            std::string arg(len > 0 ? len - 1 : 0, '\0');
+            if (len > 1)
+                WideCharToMultiByte(CP_UTF8, 0, wargv[idx], -1, &arg[0], len, NULL, NULL);
+            utf8Args.push_back(arg);
+        }
+        LocalFree(wargv);
+        for (const auto& arg : utf8Args)
+            utf8Argv.push_back(arg.c_str());
+        argc = wargc;
+        argv = utf8Argv.data();
+    }
+#endif
 
     NameList findNames;
     PidList  findPids;
@@ -204,6 +236,11 @@ int main(int argc, const char* argv[]) {
         return -1;
     }
 
+#ifdef HAVE_WIN
+    UINT prevOutputCP = GetConsoleOutputCP();
+    SetConsoleOutputCP(CP_UTF8);   // Paths are written as UTF-8
+#endif
+
     int foundCnt = HandlesT::FindHandles(findPids, findNames, closeHandle, terminateProcess);
 
     fprintf(stderr, "\nLLOpenFiles " VERSION "\n");
@@ -219,7 +256,14 @@ int main(int argc, const char* argv[]) {
     fprintf(stderr, "Checked File handles= %d\n", fileHandleCnt);
     fprintf(stderr, "     Checked Process= %d\n", goodOpenProcCnt);
     if (failedOpenProcCnt != 0)
-        fprintf(stderr, "     Ignored Process= %u (need admin)\n", failedOpenProcCnt);
+        fprintf(stderr, "     Ignored Process= %u (need admin, or protected process)\n", failedOpenProcCnt);
+    if (hungHandleCnt != 0)
+        fprintf(stderr, "  Timed out handles= %u\n", hungHandleCnt);
+
+#ifdef HAVE_WIN
+    if (prevOutputCP != 0)
+        SetConsoleOutputCP(prevOutputCP);
+#endif
 
     return foundCnt;
 }
