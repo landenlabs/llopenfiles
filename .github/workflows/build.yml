@@ -24,11 +24,58 @@ jobs:
                  Select-Object -First 1
           Copy-Item $exe.FullName "llopenfiles.exe"
 
+      # Code-signing certificate: if repo secrets CODESIGN_CERT_BASE64 (base64 .pfx) and
+      # CODESIGN_CERT_PASSWORD are set, that certificate is used. Otherwise a self-signed
+      # certificate is generated per build; its public .cer is attached to the release and
+      # users run install-cert.ps1 to trust it (uninstall-cert.ps1 removes it).
+      - name: Prepare code-signing certificate
+        id: cert
+        shell: pwsh
+        env:
+          CODESIGN_CERT_BASE64: ${{ secrets.CODESIGN_CERT_BASE64 }}
+          CODESIGN_CERT_PASSWORD: ${{ secrets.CODESIGN_CERT_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'codesign.pfx'
+          if ($env:CODESIGN_CERT_BASE64) {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CODESIGN_CERT_BASE64))
+            $pass = $env:CODESIGN_CERT_PASSWORD
+            $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($pfx, $pass)
+          } else {
+            $pass = [guid]::NewGuid().ToString('N')
+            echo "::add-mask::$pass"
+            $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=LanDen Labs Code Signing' `
+              -KeyUsage DigitalSignature -FriendlyName 'LanDen Labs code signing' `
+              -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddYears(5) `
+              -TextExtension @('2.5.29.19={text}')
+            Export-PfxCertificate -Cert $cert -FilePath $pfx `
+              -Password (ConvertTo-SecureString $pass -AsPlainText -Force) | Out-Null
+            Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -DeleteKey
+          }
+          [IO.File]::WriteAllBytes('llopenfiles.cer',
+            $cert.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert))
+          "pfx=$pfx"       >> $env:GITHUB_OUTPUT
+          "password=$pass" >> $env:GITHUB_OUTPUT
+
+      - name: Sign executable
+        shell: pwsh
+        run: |
+          ./.github/scripts/sign-exe.ps1 -Path llopenfiles.exe `
+            -PfxPath '${{ steps.cert.outputs.pfx }}' -PfxPassword '${{ steps.cert.outputs.password }}'
+
+      - name: Remove signing certificate
+        if: always()
+        shell: pwsh
+        run: Remove-Item (Join-Path $env:RUNNER_TEMP 'codesign.pfx') -ErrorAction SilentlyContinue
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: windows-binary
-          path: llopenfiles.exe
+          path: |
+            llopenfiles.exe
+            llopenfiles.cer
+            install-cert.ps1
+            uninstall-cert.ps1
 
   release:
     needs: [build-windows]
@@ -48,6 +95,9 @@ jobs:
           prerelease: false
           files: |
             windows-binary/llopenfiles.exe
+            windows-binary/llopenfiles.cer
+            windows-binary/install-cert.ps1
+            windows-binary/uninstall-cert.ps1
 
       - name: Release (latest)
         if: github.ref == 'refs/heads/main'
@@ -56,4 +106,8 @@ jobs:
           tag_name: latest
           name: Latest Build
           prerelease: true
-          files: windows-binary/llopenfiles.exe
+          files: |
+            windows-binary/llopenfiles.exe
+            windows-binary/llopenfiles.cer
+            windows-binary/install-cert.ps1
+            windows-binary/uninstall-cert.ps1

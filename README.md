@@ -33,6 +33,21 @@ or pass part of a file name to isolate individual files.
 
 Code is all C++ with MS Visual Studio solution.
 
+## Install (signed release)
+
+Release builds of `llopenfiles.exe` are Authenticode-signed with a self-signed LanDen Labs
+code-signing certificate. To have Windows trust the signature (and clear the "downloaded from
+the internet" block), download `llopenfiles.exe`, `install-cert.ps1` (and optionally
+`llopenfiles.cer`) from the [release](https://github.com/landenlabs/llopenfiles/releases) into
+one folder, then from a normal PowerShell run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install-cert.ps1      # trust certificate (one UAC prompt)
+powershell -ExecutionPolicy Bypass -File .\uninstall-cert.ps1    # remove it again
+```
+
+Check with `Get-AuthenticodeSignature .\llopenfiles.exe` - status should be `Valid`.
+
 ## Help Banner:
 <pre>
 llopenfiles.exe -?
