@@ -35,18 +35,17 @@ Code is all C++ with MS Visual Studio solution.
 
 ## Install (signed release)
 
-Release builds of `llopenfiles.exe` are Authenticode-signed with a self-signed LanDen Labs
-code-signing certificate. To have Windows trust the signature (and clear the "downloaded from
-the internet" block), download `llopenfiles.exe`, `install-cert.ps1` (and optionally
-`llopenfiles.cer`) from the [release](https://github.com/landenlabs/llopenfiles/releases) into
-one folder, then from a normal PowerShell run:
+Download `llopenfiles-<version>-x64.zip` from the [release](https://github.com/landenlabs/llopenfiles/releases),
+unblock it, extract it, and run `powershell -ExecutionPolicy Bypass -File .\install-msix.ps1`.
+`llopenfiles.exe` and its MSIX package are signed with a self-signed `CN=LanDen Labs` certificate, which
+the script trusts with one UAC prompt. The package puts the `llopenfiles` command on your PATH.
+`uninstall-msix.ps1` removes it again. See [how-to-install.md](how-to-install.md);
+`scripts\build-dist.ps1` builds the signed zip locally.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\install-cert.ps1      # trust certificate (one UAC prompt)
-powershell -ExecutionPolicy Bypass -File .\uninstall-cert.ps1    # remove it again
-```
-
-Check with `Get-AuthenticodeSignature .\llopenfiles.exe` - status should be `Valid`.
+If you only want the bare exe, `install-cert.ps1` (in this repo) trusts the certificate embedded in
+`llopenfiles.exe` so `Get-AuthenticodeSignature .\llopenfiles.exe` reports `Valid`.
+`uninstall-cert.ps1 -Subject 'CN=LanDen Labs'` removes it again. Run it without `-Subject` to remove
+certificates from earlier releases, which used `CN=LanDen Labs Code Signing`.
 
 ## Help Banner:
 <pre>
